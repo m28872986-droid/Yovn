@@ -1,0 +1,2 @@
+Ticket bot module was not included in the available files.
+Add its original index.js/source to merge its real ticket features. No fake ticket handlers were added.
