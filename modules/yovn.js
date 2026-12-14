@@ -177,7 +177,7 @@ async function refreshColorPanel(guild){
  const roles=await ensurePaletteRoles(guild);const oldId=db.settings.palettePanelMessageId;if(oldId){const old=await channel.messages.fetch(oldId).catch(()=>null);if(old)await old.delete().catch(()=>{});}
  const menu=new StringSelectMenuBuilder().setCustomId('colors:choose').setPlaceholder('اختر اللون الذي تريده').addOptions(roles.map((r,i)=>({label:`لون ${i+1}`,value:r.id,description:`اختيار اللون رقم ${i+1}`})));
  const palettePath=path.join(__dirname, '..', 'palette.png');const files=fs.existsSync(palettePath)?[new AttachmentBuilder(palettePath,{name:'palette.png'})]:[];
- const e=embed('🎨 ألوان Yovn','اختر لونك من القائمة المنسدلة. عند اختيار لون جديد سيتم سحب لونك السابق تلقائيًا.');if(files.length)e.setImage('attachment://palette.png');
+ const e=embed('🎨 ألوان Yovn',اختر لونك ✔️.');if(files.length)e.setImage('attachment://palette.png');
  const sent=await channel.send({embeds:[e],components:[new ActionRowBuilder().addComponents(menu)],files});db.settings.palettePanelMessageId=sent.id;saveDB();
 }
 
