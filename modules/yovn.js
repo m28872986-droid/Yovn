@@ -176,10 +176,8 @@ async function refreshColorPanel(guild){
  const channel=await guild.channels.fetch(cfg.colorPanelChannelId||'1575406241524752394').catch(()=>null);if(!channel?.isTextBased())return;
  const roles=await ensurePaletteRoles(guild);const oldId=db.settings.palettePanelMessageId;if(oldId){const old=await channel.messages.fetch(oldId).catch(()=>null);if(old)await old.delete().catch(()=>{});}
  const menu=new StringSelectMenuBuilder().setCustomId('colors:choose').setPlaceholder('اختر اللون الذي تريده').addOptions(roles.map((r,i)=>({label:`لون ${i+1}`,value:r.id,description:`اختيار اللون رقم ${i+1}`})));
- const palettePath=path.join(__dirname, '..', 'palette.png');const files=fs.existsSync(palettePath)?[new AttachmentBuilder(palettePath,{name:'palette.png'})]:[]; 
- const e = embed('🎨 ألوان Yovn', 'اختر لونك ✔️.');
-if (files.length) e.setImage('attachment://palette.png');
-```
+ const palettePath=path.join(__dirname, '..', 'palette.png');const files=fs.existsSync(palettePath)?[new AttachmentBuilder(palettePath,{name:'palette.png'})]:[];
+ const e=embed('🎨 ألوان Yovn','اختر لونك من القائمة المنسدلة. عند اختيار لون جديد سيتم سحب لونك السابق تلقائيًا.');if(files.length)e.setImage('attachment://palette.png');
  const sent=await channel.send({embeds:[e],components:[new ActionRowBuilder().addComponents(menu)],files});db.settings.palettePanelMessageId=sent.id;saveDB();
 }
 
@@ -223,28 +221,42 @@ client.on('ready',async()=>{
  for(const [memberId,active] of Object.entries(db.voiceMutes||{}))scheduleAt(async()=>{if(db.voiceMutes?.[memberId]?.end!==active.end)return;const m=await g.members.fetch(memberId).catch(()=>null);if(m)await m.voice.setMute(false,'Server mute duration ended').catch(()=>{});delete db.voiceMutes[memberId];saveDB();if(m)await logAction(g,'He is remove a server mute',{member:m,actor:'Yovn System',reason:'Mute duration ended'});},active.end);
 });
 client.on('messageCreate',async msg=>{if(!msg.guild||msg.author.bot)return;const content=msg.content||'';const prefix=db.settings.prefix||'!';const raw=content.startsWith(prefix)?content.slice(prefix.length).trim():content.trim();const parts=raw.split(/\s+/);const cmd=(parts.shift()||'').toLowerCase();const args=parts;const argText=args.join(' ');const isPrefixed=content.startsWith(prefix);
- // Anti-link: allow GIF providers/direct GIF files and Discord channel links.
+ // Anti-link: allow GIF links, Discord channel links, and configured exemptions.
  const isAllowedGifUrl = (value) => {
   try {
    const parsed = new URL(value);
-   const host = parsed.hostname.toLowerCase();
-   const path = decodeURIComponent(parsed.pathname).toLowerCase();
-   return /\.gif$/i.test(path) ||
-    (/(^|\.)tenor\.com$|(^|\.)giphy\.com$/i.test(host)) ||
-    ((/(^|\.)discordapp\.com$|(^|\.)discordapp\.net$/i.test(host)) && /\.(gif)(\.|$)/i.test(path));
+   const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+   const pathname = decodeURIComponent(parsed.pathname).toLowerCase();
+   const isGifFile = /\.gif$/i.test(pathname);
+   const isGifProvider = host === 'tenor.com' || host.endsWith('.tenor.com') ||
+    host === 'giphy.com' || host.endsWith('.giphy.com');
+   const isDiscordGifCdn = (host === 'cdn.discordapp.com' || host === 'media.discordapp.net') && isGifFile;
+   return isGifFile || isGifProvider || isDiscordGifCdn;
   } catch { return false; }
  };
  const isAllowedDiscordChannelUrl = (value) => {
   try {
    const parsed = new URL(value);
-   return ['discord.com','www.discord.com','discordapp.com','www.discordapp.com'].includes(parsed.hostname.toLowerCase()) &&
+   const host = parsed.hostname.toLowerCase();
+   return ['discord.com','www.discord.com','discordapp.com','www.discordapp.com'].includes(host) &&
     /^\/channels\/\d{17,20}\/\d{17,20}(?:\/\d{17,20})?\/?$/i.test(parsed.pathname);
   } catch { return false; }
  };
- if(msg.channel.id!==cfg.contentCreatorChannelId){
-  const urls=[...content.matchAll(/https?:\/\/[^\s<>]+/gi)].map(x=>x[0].replace(/[),.!؟]+$/g,''));
-  const bad=urls.filter(u=>!(cfg.antiLinkAllowGif&&isAllowedGifUrl(u))&&!isAllowedDiscordChannelUrl(u));
-  if(bad.length){await msg.delete().catch(()=>{});await log(msg.guild,'Anti Link',`العضو: ${msg.author}\nالروم: ${msg.channel}\nتم حذف رابط مخالف.`);return;}
+ const allowedLinkRoleIds = ['1564995609545547836'];
+ const allowedLinkCategoryIds = ['1575285547180490803', '1575282363842297947'];
+ const hasLinkExemption = Boolean(
+  msg.member?.roles?.cache?.some(role => allowedLinkRoleIds.includes(role.id)) ||
+  allowedLinkCategoryIds.includes(msg.channel.parentId)
+ );
+ if (!hasLinkExemption && msg.channel.id !== cfg.contentCreatorChannelId) {
+  const urls = [...content.matchAll(/https?:\/\/[^\s<>]+/gi)]
+   .map(match => match[0].replace(/[),.!؟\]]+$/g, ''));
+  const bad = urls.filter(url => !isAllowedGifUrl(url) && !isAllowedDiscordChannelUrl(url));
+  if (bad.length) {
+   await msg.delete().catch(() => {});
+   await log(msg.guild, 'Anti Link', `العضو: ${msg.author}\nالروم: ${msg.channel}\nتم حذف رابط مخالف.`);
+   return;
+  }
  }
  // Censorship filter (basic normalization; customize words in blocked-words.json).
  const blocked=JSON.parse(fs.existsSync('blocked-words.json')?fs.readFileSync('blocked-words.json','utf8'):'[]');const norm=content.toLowerCase().replace(/[\s._*\-ـ]/g,'').replace(/[0]/g,'o').replace(/[3]/g,'e').replace(/[4]/g,'a').replace(/[1]/g,'i');if(blocked.some(w=>norm.includes(String(w).toLowerCase().replace(/[\s._*\-ـ]/g,'')))){await msg.delete().catch(()=>{});await log(msg.guild,'فلتر الإساءة',`العضو: ${msg.author}\nالروم: ${msg.channel}\nتم حذف رسالة مخالفة.`);return;}
