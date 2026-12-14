@@ -1,5 +1,3 @@
-npm install rss-parser
-
 const Parser = require('rss-parser');
 
 module.exports = (client) => {
