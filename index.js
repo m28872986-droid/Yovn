@@ -32,7 +32,8 @@ const ticketConfigFile = path.join(__dirname, 'ticket-config.json');
 function readTicketJson(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
   catch { return fallback; }
-}require('./modules/tiktok')(client);
+} 
+require('./modules/tiktok')(client);
 const ticketConfig = readTicketJson(ticketConfigFile, {});
 const ticketDB = readTicketJson(ticketDataFile, { tickets: {}, ticketSettings: {}, autoReplies: {}, staffReplies: {} });
 ticketDB.tickets ||= {};
